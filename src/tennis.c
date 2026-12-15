@@ -79,9 +79,16 @@ static void draw_tennis(Layer *layer, GContext *ctx) {
   }
 }
 
-static void stop() {
+static void cancel_timer(void) {
+  if (timer) {
+    app_timer_cancel(timer);
+    timer = NULL;
+  }
+}
+
+static void stop(void) {
   paused = 1;
-  app_timer_cancel(timer);
+  cancel_timer();
 }
 
 static void move() {
@@ -144,25 +151,26 @@ static void move() {
   }
 }
 
-static void move_with_timer() {
+static void move_with_timer(void *data) {
+  timer = NULL;
   move();
-  timer = app_timer_register(WAIT, move_with_timer, NULL);
   if (person_score == WINNING_SCORE) {
     win = 1;
     stop();
-  }
-  if (cpu_score == WINNING_SCORE) {
+  } else if (cpu_score == WINNING_SCORE) {
     lose = 1;
     stop();
+  } else if (paused == 0) {
+    timer = app_timer_register(WAIT, move_with_timer, NULL);
   }
   layer_mark_dirty(s_tennis_layer);
 }
 
-void reset_game() {
+static void reset_game(void) {
   paused = 0;
-  app_timer_cancel(timer);
+  cancel_timer();
   ball_x_vel = HORIZ_VEL;
-  ball_y_vel = 0;
+  ball_y_vel = rand() % MAX_Y_VEL;
   ball_x_pos = WIDTH/2;
   ball_y_pos = HEIGHT/2;
   person_vel = 0;
@@ -174,6 +182,13 @@ void reset_game() {
   person_score = 0;
   cpu_score = 0;
   timer = app_timer_register(WAIT, move_with_timer, NULL);
+  if (s_tennis_layer) {
+    layer_mark_dirty(s_tennis_layer);
+  }
+}
+
+static void reset_game_handler(ClickRecognizerRef recognizer, void *context) {
+  reset_game();
 }
 
 static void begin_up(ClickRecognizerRef recognizer, void *context) {
@@ -191,31 +206,32 @@ static void begin_down(ClickRecognizerRef recognizer, void *context) {
 static void pause(ClickRecognizerRef recognizer, void *context) {
   if (win==0 && lose==0) {
     if (paused==0) {
+      stop();
     } else {
       paused = 0;
       timer = app_timer_register(WAIT, move_with_timer, NULL);
     }
+    layer_mark_dirty(s_tennis_layer);
   } else {
     reset_game();
   }
 }
 
 static void back(ClickRecognizerRef recognizer, void *context) {
-  reset_game();
-  app_timer_cancel(timer);
   window_stack_pop(true);
 }
 
-void tennis_config_provider(Window *window) {
+static void tennis_config_provider(void *context) {
   // set click listeners
   window_raw_click_subscribe(BUTTON_ID_UP, begin_up, end_move, NULL);
   window_single_click_subscribe(BUTTON_ID_SELECT, pause);
   window_single_click_subscribe(BUTTON_ID_BACK, back);
   window_raw_click_subscribe(BUTTON_ID_DOWN, begin_down, end_move, NULL);
-  window_long_click_subscribe(BUTTON_ID_SELECT, 500, reset_game, NULL);
+  window_long_click_subscribe(BUTTON_ID_SELECT, 500, reset_game_handler, NULL);
 }
 
 static void tennis_window_load(Window *window) {
+  srand(time(NULL));
   Layer *window_layer = window_get_root_layer(window);
   GRect bounds = layer_get_frame(window_layer);
 
@@ -224,14 +240,15 @@ static void tennis_window_load(Window *window) {
   layer_set_update_proc(s_tennis_layer, draw_tennis);
   layer_add_child(window_get_root_layer(s_tennis_window), s_tennis_layer);
   
-  window_set_click_config_provider(window, (ClickConfigProvider) tennis_config_provider);
+  window_set_click_config_provider(window, tennis_config_provider);
   
-  ball_y_vel = rand() % MAX_Y_VEL;
-  timer = app_timer_register(WAIT, move_with_timer, NULL);
+  reset_game();
 }
 
 static void tennis_window_unload(Window *window) {
+  cancel_timer();
   layer_destroy(s_tennis_layer);
+  s_tennis_layer = NULL;
   window_destroy(s_tennis_window);
   s_tennis_window = NULL;
 }

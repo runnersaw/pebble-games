@@ -127,6 +127,7 @@ static void reset() {
   for (m=0;m<NUM_GUESSES;m++) {
     *(current_guess+m) = -1;
   }
+  selected_color = 0;
   no_guesses = 0;
   lose = 0;
   win = 0;
@@ -197,9 +198,6 @@ static void draw_decrypt(Layer *layer, GContext *ctx) {
       set_fill_color(ctx, *(target+m));
       graphics_fill_circle(ctx, GPoint(LEFT_MARGIN+WIDTH/(NUM_GUESSES+1)*(m+1), TOP_MARGIN+BORDER+COVER_HEIGHT/2), LARGE_RADIUS);
     }
-    for (m=0;m<NUM_GUESSES;m++) {
-      *(target+m) = rand()%NUM_COLORS;
-    }
 
     if (win==1) {
       graphics_context_set_text_color(ctx, GColorBlack);
@@ -212,7 +210,7 @@ static void draw_decrypt(Layer *layer, GContext *ctx) {
   }
 }
 
-static void up_handler() {
+static void up_handler(ClickRecognizerRef recognizer, void *context) {
   selected_color--;
   if (selected_color<0) {
     selected_color = NUM_COLORS-1;
@@ -220,7 +218,7 @@ static void up_handler() {
   layer_mark_dirty(s_decrypt_layer);
 }
 
-static void down_handler() {
+static void down_handler(ClickRecognizerRef recognizer, void *context) {
   selected_color++;
   if (selected_color>=NUM_COLORS) {
     selected_color = 0;
@@ -228,7 +226,7 @@ static void down_handler() {
   layer_mark_dirty(s_decrypt_layer);
 }
 
-static void select_handler() {
+static void select_handler(ClickRecognizerRef recognizer, void *context) {
   if (lose == 1 || win == 1) {
     reset();
   } else {
@@ -237,18 +235,18 @@ static void select_handler() {
   layer_mark_dirty(s_decrypt_layer);
 }
 
-static void select_long_handler() {
+static void select_long_handler(ClickRecognizerRef recognizer, void *context) {
   reset();
   layer_mark_dirty(s_decrypt_layer);
 }
 
-static void back_handler() {
+static void back_handler(ClickRecognizerRef recognizer, void *context) {
   if (current_guess_no_chosen == 0) {
-    window_stack_pop(s_decrypt_window);
+    window_stack_pop(true);
   } else {
     remove_guess();
+    layer_mark_dirty(s_decrypt_layer);
   }
-  layer_mark_dirty(s_decrypt_layer);
 }
 
 static void decrypt_load(Window *window) {
@@ -265,7 +263,7 @@ static void decrypt_load(Window *window) {
   current_guess = malloc(NUM_GUESSES*sizeof(short));
   guesses = malloc(MAX_GUESSES*NUM_GUESSES*sizeof(short));
 
-  init_target();
+  reset();
 }
 
 static void decrypt_unload(Window *window) {
@@ -274,6 +272,9 @@ static void decrypt_unload(Window *window) {
   free(target);
   free(guesses);
   free(current_guess);
+  target = NULL;
+  guesses = NULL;
+  current_guess = NULL;
   
   window_destroy(s_decrypt_window);
   s_decrypt_window = NULL;

@@ -1139,7 +1139,7 @@ static short find_previous_move() {
   return -1;
 }
 
-static void up_handler() {
+static void up_handler(ClickRecognizerRef recognizer, void *context) {
   if (selected == 0) {
     if (on_x == 1) {
       find_previous_x_piece();
@@ -1152,7 +1152,7 @@ static void up_handler() {
    layer_mark_dirty(s_chess_layer);
 }
 
-static void down_handler() {
+static void down_handler(ClickRecognizerRef recognizer, void *context) {
   if (selected == 0) {
     if (on_x == 1) {
       find_next_x_piece();
@@ -1165,7 +1165,7 @@ static void down_handler() {
    layer_mark_dirty(s_chess_layer);
 }
 
-static void select_handler() {
+static void select_handler(ClickRecognizerRef recognizer, void *context) {
   if (selected == 0) { // means hasn't selected a piece to move yet
     if (on_x == 1) { // means hasn't selected x yet, selecting now
       on_x=0;
@@ -1211,7 +1211,7 @@ static void select_handler() {
    layer_mark_dirty(s_chess_layer);
 }
 
-static void back_handler() {
+static void back_handler(ClickRecognizerRef recognizer, void *context) {
   if (selected == 0) {
     if (on_x == 1) {
       // save game and leave
@@ -1232,7 +1232,7 @@ static void back_handler() {
    layer_mark_dirty(s_chess_layer);
 }
 
-void chess_reset() {
+void chess_reset(void) {
   selected = 0;
   on_x = 1;
   selected_piece_x = 0;
@@ -1240,6 +1240,7 @@ void chess_reset() {
   selected_x = 0;
   selected_y = 6;
   move_count = 0;
+  team_won = 0;
 
   display_box = 0;
   
@@ -1259,17 +1260,21 @@ void chess_reset() {
   layer_mark_dirty(s_chess_layer);
 }
 
-void chess_config_provider(Window *window) {
+static void chess_reset_handler(ClickRecognizerRef recognizer, void *context) {
+  chess_reset();
+}
+
+static void chess_config_provider(void *context) {
   // set click listeners
   window_single_repeating_click_subscribe(BUTTON_ID_UP, 200, up_handler);
   window_single_click_subscribe(BUTTON_ID_SELECT, select_handler);
   window_single_repeating_click_subscribe(BUTTON_ID_DOWN, 200, down_handler);
   window_single_click_subscribe(BUTTON_ID_BACK, back_handler);
-  window_long_click_subscribe(BUTTON_ID_SELECT, 1000, chess_reset, NULL);
+  window_long_click_subscribe(BUTTON_ID_SELECT, 1000, chess_reset_handler, NULL);
 }
 
 static void load_setting() {
-  if (persist_exists(CHESS_BOARD_STATE_KEY)) {
+  if (persist_exists(CHESS_DIFFICULTY_KEY)) {
     difficulty = persist_read_int(CHESS_DIFFICULTY_KEY);
   }
   if (difficulty == CHESS_EASY) {
@@ -1314,7 +1319,7 @@ static void chess_window_load(Window *window) {
   generate_moves(board_state, turn);
   find_next_x_piece();
   find_next_y_piece();
-  window_set_click_config_provider(window, (ClickConfigProvider) chess_config_provider);
+  window_set_click_config_provider(window, chess_config_provider);
 }
 
 static void chess_window_unload(Window *window) {

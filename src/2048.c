@@ -26,7 +26,6 @@ static short get_piece(short x, short y) {
 
 static void add_new_number() {
   short valid = 0;
-  srand(time(NULL));
   while (valid==0) {
     short x = rand()%4;
     short y = rand()%4;
@@ -51,12 +50,6 @@ static void init_board_state() {
   }
   add_new_number();
   add_new_number();
-}
-
-static void set_board_state(short state[16]) {
-  for (short i=0;i<16;i++) {
-    *(two048_game_state+i) = state[i];
-  }
 }
 
 static short is_full() {
@@ -175,7 +168,7 @@ static GColor get_color_for_score(short score) {
 static void draw_2048(Layer *layer, GContext *ctx) {
   graphics_context_set_stroke_color(ctx, GColorBlack);
   short m,n, value;
-  char text[5];
+  char text[8];
 
   GSize size = layer_get_bounds(layer).size;
   for (m=0;m<4;m++) {
@@ -196,23 +189,7 @@ static void draw_2048(Layer *layer, GContext *ctx) {
       if (value!=0) {
         int v = (int)value;
         int actual_value = (1 << v);
-        if (actual_value>=1000) {
-          text[0] = (char)(((int)'0')+actual_value/1000);
-        } else {
-          text[0] = ' ';
-        }
-        if (actual_value>=100) {
-          text[1] = (char)(((int)'0')+(actual_value/100)%10);
-        } else {
-          text[1] = ' ';
-        }
-        if (actual_value>=10) {
-          text[2] = (char)(((int)'0')+(actual_value/10)%10);
-        } else {
-          text[2] = ' ';
-        }
-        text[3] = (char)(((int)'0')+actual_value%10);
-        text[4] = '\0';
+        snprintf(text, sizeof(text), "%d", actual_value);
         #if defined(PBL_ROUND)
           graphics_draw_text(ctx, text, fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD), GRect((size.w-WIDTH)/2+WIDTH/4*m, (size.w-WIDTH)/2+WIDTH/4*n+WIDTH/8-15, WIDTH/4, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
         #else
@@ -223,7 +200,7 @@ static void draw_2048(Layer *layer, GContext *ctx) {
   }
 }
 
-static void select_handler() {
+static void select_handler(ClickRecognizerRef recognizer, void *context) {
   short collapsed = collapse(RIGHT);
   if (is_full()==0 && collapsed==1) {
     add_new_number();
@@ -231,7 +208,7 @@ static void select_handler() {
   layer_mark_dirty(s_2048_layer);
 }
 
-static void up_handler() {
+static void up_handler(ClickRecognizerRef recognizer, void *context) {
   short collapsed = collapse(UP);
   if (is_full()==0 && collapsed==1) {
     add_new_number();
@@ -239,7 +216,7 @@ static void up_handler() {
   layer_mark_dirty(s_2048_layer);
 }
 
-static void back_handler() {
+static void back_handler(ClickRecognizerRef recognizer, void *context) {
   short collapsed = collapse(LEFT);
   if (is_full()==0 && collapsed==1) {
     add_new_number();
@@ -247,7 +224,7 @@ static void back_handler() {
   layer_mark_dirty(s_2048_layer);
 }
 
-static void down_handler() {
+static void down_handler(ClickRecognizerRef recognizer, void *context) {
   short collapsed = collapse(DOWN);
   if (is_full()==0 && collapsed==1) {
     add_new_number();
@@ -255,11 +232,11 @@ static void down_handler() {
   layer_mark_dirty(s_2048_layer);
 }
 
-static void up_long_handler() {
-  window_stack_pop(s_2048_window);
+static void up_long_handler(ClickRecognizerRef recognizer, void *context) {
+  window_stack_pop(true);
 }
 
-static void reset() {
+static void reset(ClickRecognizerRef recognizer, void *context) {
   init_board_state();
   layer_mark_dirty(s_2048_layer);
 }
@@ -274,6 +251,7 @@ static void click_config_provider(void *context) {
 }
 
 static void window_load(Window *window) {
+  srand(time(NULL));
   Layer *window_layer = window_get_root_layer(window);
   GRect bounds = layer_get_frame(window_layer);
 

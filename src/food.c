@@ -40,9 +40,16 @@ static short turned = 0;
 static short food_x = 12;
 static short food_y = 15;
 
+static void cancel_timer(void) {
+  if (timer) {
+    app_timer_cancel(timer);
+    timer = NULL;
+  }
+}
+
 static short check_if_in_player(int x, int y, int start) {
   short l;
-  for (l=start;x_pos[l]>-1;l++) {
+  for (l=start;l<MAX_PLAYER_LENGTH && x_pos[l]>-1;l++) {
     if (x==x_pos[l] && y==y_pos[l]) {
       return 1;
     }
@@ -50,11 +57,24 @@ static short check_if_in_player(int x, int y, int start) {
   return 0;
 }
 
-static void generate_food() {
-  food_x = rand() % 20;
-  food_y = rand() % 20;
-  if (check_if_in_player(food_x, food_y, 0) == 1) {
-    generate_food();
+static void generate_food(void) {
+  for (int attempt = 0; attempt < 64; attempt++) {
+    short fx = rand() % GRID_SIZE;
+    short fy = rand() % GRID_SIZE;
+    if (check_if_in_player(fx, fy, 0) == 0) {
+      food_x = fx;
+      food_y = fy;
+      return;
+    }
+  }
+  for (short fy = 0; fy < GRID_SIZE; fy++) {
+    for (short fx = 0; fx < GRID_SIZE; fx++) {
+      if (check_if_in_player(fx, fy, 0) == 0) {
+        food_x = fx;
+        food_y = fy;
+        return;
+      }
+    }
   }
 }
 
@@ -68,8 +88,8 @@ static void init_xy() {
   y_pos[0] = GRID_SIZE/2;
 }
 
-static void end_game() {
-  app_timer_cancel(timer);
+static void end_game(void) {
+  cancel_timer();
   paused = 2;  
 }
 
@@ -101,7 +121,7 @@ static void move() {
     captured = 0;
   }
   short i;
-  if (captured == 1) {
+  if (captured == 1 && length < MAX_PLAYER_LENGTH) {
     x_pos[length] = x_pos[length-1];
     y_pos[length] = y_pos[length-1];
   }
@@ -111,14 +131,15 @@ static void move() {
   }
   x_pos[0] = temp_x;
   y_pos[0] = temp_y;
-  if (captured == 1) {
+  if (captured == 1 && length < MAX_PLAYER_LENGTH) {
     length += 1;
   }
   check_end_game();
   turned = 0;
 }
 
-static void move_with_timer() {
+static void move_with_timer(void *data) {
+  timer = NULL;
   move();
   layer_mark_dirty(s_food_layer);
   if (paused == 0) {
@@ -138,26 +159,28 @@ static void turn(short direction_turned) {
   turned=1;
 }
 
-void reset() {
-  app_timer_cancel(timer);
+static void reset(void) {
+  cancel_timer();
   length = 1;
   init_xy();
   direction = RIGHT;
   paused = 0;
   turned = 0;
   generate_food();
-  layer_mark_dirty(s_food_layer);
+  if (s_food_layer) {
+    layer_mark_dirty(s_food_layer);
+  }
   timer = app_timer_register(TIMEOUT, move_with_timer, NULL);
 }
 
-static void pause() {
+static void pause(void) {
   if (paused == 1) {
     timer = app_timer_register(TIMEOUT, move_with_timer, NULL);
     paused = 0;
   } else if (paused == 2) {
     reset();
   } else {
-    app_timer_cancel(timer);
+    cancel_timer();
     paused = 1;
   }
 }
@@ -179,12 +202,10 @@ static void food_select_long_click_handler(ClickRecognizerRef recognizer, void *
 }
 
 static void food_back_click_handler(ClickRecognizerRef recognizer, void *context) {
-  reset();
-  app_timer_cancel(timer);
   window_stack_pop(true);
 }
 
-void food_config_provider(Window *window) {
+static void food_config_provider(void *context) {
   // set click listeners
   window_single_click_subscribe(BUTTON_ID_UP, food_up_click_handler);
   window_single_click_subscribe(BUTTON_ID_SELECT, food_select_click_handler);
@@ -208,7 +229,7 @@ static void draw_food(Layer *layer, GContext *ctx) {
     graphics_context_set_fill_color(ctx, GColorBlack);
   #endif
   int k;
-  for (k=0;x_pos[k]>-1;k++) {
+  for (k=0;k<MAX_PLAYER_LENGTH && x_pos[k]>-1;k++) {
     graphics_fill_rect(ctx, GRect(x_pos[k]*BOX_WIDTH+BORDER, y_pos[k]*BOX_WIDTH+BORDER, BOX_WIDTH-1, BOX_WIDTH-1), 0, GCornerNone);
   }
   #if defined(PBL_COLOR)
@@ -233,10 +254,9 @@ static void draw_food(Layer *layer, GContext *ctx) {
 }
 
 static void food_window_load(Window *window) {  
+  srand(time(NULL));
   x_pos=malloc(MAX_PLAYER_LENGTH*sizeof(short));
   y_pos=malloc(MAX_PLAYER_LENGTH*sizeof(short));
-  init_xy();
-  generate_food();
 
   Layer *window_layer = window_get_root_layer(window);
   GRect bounds = layer_get_frame(window_layer);
@@ -245,14 +265,18 @@ static void food_window_load(Window *window) {
   layer_set_update_proc(s_food_layer, draw_food);
   layer_add_child(window_get_root_layer(s_food_window), s_food_layer);
   
-  window_set_click_config_provider(window, (ClickConfigProvider) food_config_provider);
-  timer = app_timer_register(TIMEOUT, move_with_timer, NULL);
+  window_set_click_config_provider(window, food_config_provider);
+  reset();
 }
 
 static void food_window_unload(Window *window) {
+  cancel_timer();
   free(x_pos);
   free(y_pos);
+  x_pos = NULL;
+  y_pos = NULL;
   layer_destroy(s_food_layer);
+  s_food_layer = NULL;
   window_destroy(s_food_window);
   s_food_window = NULL;
 }
