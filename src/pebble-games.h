@@ -9,6 +9,15 @@
   #define TENNIS 6
   #define ABOUT 7
   #define INSTRUCTION 8
+#elif !defined(PBL_PLATFORM_APLITE)
+  #define CHESS 0
+  #define BLACKJACK 1
+  #define TWO048 2
+  #define SOLITAIRE 3
+  #define FOOD 4
+  #define TENNIS 5
+  #define ABOUT 6
+  #define INSTRUCTION 7
 #else
   #define SOLITAIRE 0
   #define BLACKJACK 1
@@ -64,7 +73,6 @@
 #define CHESS_CASTLE_RIGHT_KEY 9357
 #define CHESS_MOVE_NO_KEY 9358
 #define CHESS_CASTLE_LEFT_KEY 7347
-#if defined(PBL_COLOR)
+#ifdef CHESS
   #define CHESS_DIFFICULTY_KEY 0
-#else
 #endif

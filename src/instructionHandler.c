@@ -9,8 +9,10 @@
 #include "2048.h"
 #include "cards.h"
 #include "solitaire.h"
-#if defined(PBL_COLOR)
+#ifdef CHESS
   #include "chess.h"
+#endif
+#ifdef DECRYPT
   #include "decrypt.h"
 #endif
 
@@ -98,10 +100,12 @@ static void menu_select_callback(MenuLayer *menu_layer, MenuIndex *cell_index, v
       case SOLITAIRE:
         solitaire_init();
         break;
-      #if defined(PBL_COLOR)
+      #ifdef CHESS
       case CHESS:
         chess_init();
         break;
+      #endif
+      #ifdef DECRYPT
       case DECRYPT:
         decrypt_init();
         break;
@@ -131,10 +135,12 @@ static void load_bitmaps() {
     case SOLITAIRE:
       game_icon = gbitmap_create_with_resource(RESOURCE_ID_SOLITAIRE_ICON);
       break;
-    #if defined(PBL_COLOR)
+    #ifdef CHESS
     case CHESS:
       game_icon = gbitmap_create_with_resource(RESOURCE_ID_CHESS_ICON);
       break;
+    #endif
+    #ifdef DECRYPT
     case DECRYPT:
       game_icon = gbitmap_create_with_resource(RESOURCE_ID_DECRYPT_ICON);
       break;
