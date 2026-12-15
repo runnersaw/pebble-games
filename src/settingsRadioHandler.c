@@ -90,9 +90,10 @@ static void set_num_rows() {
 }
 
 static void load_setting() {
+  s_current_selection = 0;
   #ifdef CHESS
   if (settings_type == CHESS_DIFFICULTY_SETTING) {
-    if (persist_exists(CHESS_BOARD_STATE_KEY)) {
+    if (persist_exists(CHESS_DIFFICULTY_KEY)) {
       s_current_selection = persist_read_int(CHESS_DIFFICULTY_KEY);
     }
   }

@@ -274,7 +274,7 @@ static void draw_cards() {
   set_pile_number();
 }
 
-static void up_handler() {
+static void up_handler(ClickRecognizerRef recognizer, void *context) {
   if (status == SELECTING_ROW) {
     // change row until on a row with cards
     do {
@@ -305,7 +305,7 @@ static void up_handler() {
 }
 
 
-static void down_handler() {
+static void down_handler(ClickRecognizerRef recognizer, void *context) {
   if (status == SELECTING_ROW) {
     do {
       if (selected_row == 12) {
@@ -334,7 +334,7 @@ static void down_handler() {
   layer_mark_dirty(s_solitaire_layer);
 }
 
-static void select_handler() {
+static void select_handler(ClickRecognizerRef recognizer, void *context) {
   if (status == SELECTING_ROW) {
     if (selected_row == 12) {
       if (pile_number[12] == 0) {
@@ -342,6 +342,10 @@ static void select_handler() {
       } else {
         draw_cards();
       }
+    } else if (pile_number[selected_row] == 0) {
+      // Do not enter SELECTING_CARD on an empty pile
+      down_handler(recognizer, context);
+      return;
     } else if (selected_row == 11) { // don't do num_shown thing for 11
       selected_card = get_card_number(selected_row, 0); // first in pile plus number not shown
       num_selected_cards = 1;
@@ -365,11 +369,15 @@ static void select_handler() {
     // move cards here
     move_cards(selected_to_row, selected_row, num_selected_cards);
     status = SELECTING_ROW;
+    if (selected_row != 12 && pile_number[selected_row] == 0) {
+      down_handler(recognizer, context);
+      return;
+    }
   }
   layer_mark_dirty(s_solitaire_layer);
 }
 
-static void back_handler() {
+static void back_handler(ClickRecognizerRef recognizer, void *context) {
   if (status == SELECTING_ROW) {
     window_stack_pop(true);
   } else if (status == SELECTING_CARD) {
@@ -381,11 +389,15 @@ static void back_handler() {
   layer_mark_dirty(s_solitaire_layer);
 }
 
-void solitaire_config_provider(Window *window) {
+static void reset_handler(ClickRecognizerRef recognizer, void *context) {
+  reset();
+}
+
+static void solitaire_config_provider(void *context) {
   // set click listeners
   window_single_click_subscribe(BUTTON_ID_UP, up_handler);
   window_single_click_subscribe(BUTTON_ID_SELECT, select_handler);
-  window_long_click_subscribe(BUTTON_ID_SELECT, 1000, reset, NULL);
+  window_long_click_subscribe(BUTTON_ID_SELECT, 1000, reset_handler, NULL);
   window_single_click_subscribe(BUTTON_ID_DOWN, down_handler);
   window_single_click_subscribe(BUTTON_ID_BACK, back_handler);
 }
@@ -657,7 +669,7 @@ static void solitaire_window_load(Window *window) {
   layer_set_update_proc(s_solitaire_layer, draw_solitaire);
   layer_add_child(window_get_root_layer(window), s_solitaire_layer);
   
-  window_set_click_config_provider(window, (ClickConfigProvider) solitaire_config_provider);
+  window_set_click_config_provider(window, solitaire_config_provider);
   window_set_background_color(window, GColorWhite);
 }
 
