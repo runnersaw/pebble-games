@@ -3,15 +3,6 @@
 #include "pebble-games.h"
 #include "chess.h"
 
-#if defined(PBL_ROUND)
-  #define WIDTH 120
-  #define TOP_BORDER 30
-  #define LEFT_BORDER 30
-#else
-  #define WIDTH 136
-  #define TOP_BORDER 12
-  #define LEFT_BORDER 4
-#endif
 #define BOX_BORDER 2
 #define ARROW_SIZE 12
   
@@ -35,7 +26,6 @@
 #define WHITE_BISHOP 5
 #define WHITE_PAWN 6
   
-#define MAXIMUM_MOVES 80
 #define EASY_SEARCH_DEPTH 1
 #define HARD_SEARCH_DEPTH 2
   
@@ -850,177 +840,194 @@ static void draw_bw_bitmap_inverted(GContext *ctx, GBitmap *bmp, GRect rect) {
 }
 #endif
 
-static void draw_chess(Layer *layer, GContext *ctx) {
-  short m,n;
+typedef struct {
+  int16_t sq;
+  int16_t board_size;
+  int16_t left;
+  int16_t top;
+} ChessLayout;
+
+static ChessLayout get_chess_layout(GSize bounds_size) {
+  int16_t avail;
+  #if defined(PBL_ROUND)
+    // Keep 8x8 board and top column arrow comfortably inside the circular bezel
+    avail = (bounds_size.w * 67) / 100;
+  #else
+    int16_t avail_w = bounds_size.w - 8;
+    int16_t avail_h = bounds_size.h - (ARROW_SIZE * 2 + 4);
+    avail = avail_w < avail_h ? avail_w : avail_h;
+  #endif
+  int16_t sq = avail / 8;
+  int16_t board_size = sq * 8;
+  return (ChessLayout) {
+    .sq = sq,
+    .board_size = board_size,
+    .left = (bounds_size.w - board_size) / 2,
+    .top = (bounds_size.h - board_size) / 2,
+  };
+}
+
+static GRect board_square_rect(ChessLayout layout, int x, int y) {
+  return GRect(layout.left + x * layout.sq, layout.top + y * layout.sq, layout.sq, layout.sq);
+}
+
+static GBitmap *get_piece_bitmap(short piece, bool is_black_square) {
   #if defined(PBL_COLOR)
-    graphics_context_set_stroke_color(ctx, GColorRajah);
+    (void)is_black_square;
+    switch (piece) {
+      case WHITE_PAWN:   return s_white_pawn;
+      case WHITE_ROOK:   return s_white_rook;
+      case WHITE_KNIGHT: return s_white_knight;
+      case WHITE_BISHOP: return s_white_bishop;
+      case WHITE_QUEEN:  return s_white_queen;
+      case WHITE_KING:   return s_white_king;
+      case BLACK_PAWN:   return s_black_pawn;
+      case BLACK_ROOK:   return s_black_rook;
+      case BLACK_KNIGHT: return s_black_knight;
+      case BLACK_BISHOP: return s_black_bishop;
+      case BLACK_QUEEN:  return s_black_queen;
+      case BLACK_KING:   return s_black_king;
+      default:           return NULL;
+    }
+  #else
+    switch (piece) {
+      case WHITE_PAWN:   return is_black_square ? s_black_pawn_white   : s_black_pawn_black;
+      case WHITE_ROOK:   return is_black_square ? s_black_rook_white   : s_black_rook_black;
+      case WHITE_KNIGHT: return is_black_square ? s_black_knight_white : s_black_knight_black;
+      case WHITE_BISHOP: return is_black_square ? s_black_bishop_white : s_black_bishop_black;
+      case WHITE_QUEEN:  return is_black_square ? s_black_queen_white  : s_black_queen_black;
+      case WHITE_KING:   return is_black_square ? s_black_king_white   : s_black_king_black;
+      case BLACK_PAWN:   return is_black_square ? s_black_pawn_black   : s_black_pawn_white;
+      case BLACK_ROOK:   return is_black_square ? s_black_rook_black   : s_black_rook_white;
+      case BLACK_KNIGHT: return is_black_square ? s_black_knight_black : s_black_knight_white;
+      case BLACK_BISHOP: return is_black_square ? s_black_bishop_black : s_black_bishop_white;
+      case BLACK_QUEEN:  return is_black_square ? s_black_queen_black  : s_black_queen_white;
+      case BLACK_KING:   return is_black_square ? s_black_king_black   : s_black_king_white;
+      default:           return NULL;
+    }
+  #endif
+}
+
+static void draw_chess(Layer *layer, GContext *ctx) {
+  GSize bounds_size = layer_get_bounds(layer).size;
+  ChessLayout layout = get_chess_layout(bounds_size);
+  short m, n;
+
+  // Draw light and dark squares
+  #if defined(PBL_COLOR)
     graphics_context_set_fill_color(ctx, GColorRajah);
-    for (m=0;m<4;m++) {
-      for (n=0;n<4;n++) {
-        graphics_fill_rect(ctx, GRect(m*WIDTH/4+LEFT_BORDER,n*WIDTH/4+TOP_BORDER,WIDTH/8,WIDTH/8), 0, GCornerNone);
-      }
-    }
-    for (m=0;m<4;m++) {
-      for (n=0;n<4;n++) {
-        graphics_fill_rect(ctx, GRect((2*m+1)*WIDTH/8+LEFT_BORDER,(2*n+1)*WIDTH/8+TOP_BORDER,WIDTH/8,WIDTH/8), 0, GCornerNone);
-      }
-    }
+    graphics_fill_rect(ctx, GRect(layout.left, layout.top, layout.board_size, layout.board_size), 0, GCornerNone);
     graphics_context_set_stroke_color(ctx, GColorWindsorTan);
     graphics_context_set_fill_color(ctx, GColorWindsorTan);
   #else
     graphics_context_set_stroke_color(ctx, GColorBlack);
     graphics_context_set_fill_color(ctx, GColorBlack);
   #endif
-  graphics_draw_rect(ctx, GRect(LEFT_BORDER, TOP_BORDER, WIDTH, WIDTH));
-  short i, j;
-  for (i=0;i<4;i++) {
-    for (j=0;j<4;j++) {
-      graphics_fill_rect(ctx, GRect(i*WIDTH/4+LEFT_BORDER,(2*j+1)*WIDTH/8+TOP_BORDER,WIDTH/8,WIDTH/8), 0, GCornerNone);
+  for (m = 0; m < 8; m++) {
+    for (n = 0; n < 8; n++) {
+      if ((m + n) % 2 == 1) {
+        graphics_fill_rect(ctx, board_square_rect(layout, n, m), 0, GCornerNone);
+      }
     }
   }
-  for (i=0;i<4;i++) {
-    for (j=0;j<4;j++) {
-      graphics_fill_rect(ctx, GRect((2*i+1)*WIDTH/8+LEFT_BORDER,j*WIDTH/4+TOP_BORDER,WIDTH/8,WIDTH/8), 0, GCornerNone);
-    }
-  }
-  
-  // draw pieces
-  for (m=0;m<8;m++) {
-    for (n=0;n<8;n++) {
+  graphics_draw_rect(ctx, GRect(layout.left, layout.top, layout.board_size, layout.board_size));
+
+  // Draw pieces centered in each square
+  for (m = 0; m < 8; m++) {
+    for (n = 0; n < 8; n++) {
+      short piece = get_piece_at_position(board_state, n, m);
+      if (piece == 0) {
+        continue;
+      }
+      bool is_black_square = ((m + n) % 2 == 1);
+      GBitmap *bmp = get_piece_bitmap(piece, is_black_square);
+      if (!bmp) {
+        continue;
+      }
+      GSize bmp_size = gbitmap_get_bounds(bmp).size;
+      GRect sq_rect = board_square_rect(layout, n, m);
+      GRect piece_rect = GRect(
+        sq_rect.origin.x + (layout.sq - bmp_size.w) / 2,
+        sq_rect.origin.y + (layout.sq - bmp_size.h) / 2,
+        bmp_size.w,
+        bmp_size.h
+      );
       #if defined(PBL_COLOR)
         graphics_context_set_compositing_mode(ctx, GCompOpSet);
-        if (get_piece_at_position(board_state,n,m) == WHITE_PAWN) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_pawn, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == WHITE_ROOK) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_rook, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == WHITE_QUEEN) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_queen, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == WHITE_BISHOP) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_bishop, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == WHITE_KNIGHT) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_knight, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == WHITE_KING) {
-          graphics_draw_bitmap_in_rect(ctx, s_white_king, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_PAWN) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_pawn, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_BISHOP) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_bishop, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_QUEEN) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_queen, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_KING) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_king, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_KNIGHT) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_knight, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        } else if (get_piece_at_position(board_state,n,m) == BLACK_ROOK) {
-          graphics_draw_bitmap_in_rect(ctx, s_black_rook, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-        }
+        graphics_draw_bitmap_in_rect(ctx, bmp, piece_rect);
       #else
-        GRect piece_rect = GRect(n*WIDTH/8+LEFT_BORDER+1, m*WIDTH/8+TOP_BORDER+1, 15, 15);
-        short piece = get_piece_at_position(board_state, n, m);
-        if ((m+n)%2==1) { // black square
-          if (piece > 0) { // white piece on black square
-            GBitmap *bmp = NULL;
-            if (piece == WHITE_PAWN) bmp = s_black_pawn_white;
-            else if (piece == WHITE_ROOK) bmp = s_black_rook_white;
-            else if (piece == WHITE_QUEEN) bmp = s_black_queen_white;
-            else if (piece == WHITE_BISHOP) bmp = s_black_bishop_white;
-            else if (piece == WHITE_KNIGHT) bmp = s_black_knight_white;
-            else if (piece == WHITE_KING) bmp = s_black_king_white;
-            if (bmp) {
-              draw_bw_bitmap_inverted(ctx, bmp, piece_rect);
-            }
-          } else if (piece < 0) { // black piece on black square
-            graphics_context_set_compositing_mode(ctx, GCompOpAssign);
-            if (piece == BLACK_PAWN) graphics_draw_bitmap_in_rect(ctx, s_black_pawn_black, piece_rect);
-            else if (piece == BLACK_BISHOP) graphics_draw_bitmap_in_rect(ctx, s_black_bishop_black, piece_rect);
-            else if (piece == BLACK_QUEEN) graphics_draw_bitmap_in_rect(ctx, s_black_queen_black, piece_rect);
-            else if (piece == BLACK_KING) graphics_draw_bitmap_in_rect(ctx, s_black_king_black, piece_rect);
-            else if (piece == BLACK_KNIGHT) graphics_draw_bitmap_in_rect(ctx, s_black_knight_black, piece_rect);
-            else if (piece == BLACK_ROOK) graphics_draw_bitmap_in_rect(ctx, s_black_rook_black, piece_rect);
-          }
-        } else { // white square
-          if (piece > 0) { // white piece on white square
-            GBitmap *bmp = NULL;
-            if (piece == WHITE_PAWN) bmp = s_black_pawn_black;
-            else if (piece == WHITE_ROOK) bmp = s_black_rook_black;
-            else if (piece == WHITE_QUEEN) bmp = s_black_queen_black;
-            else if (piece == WHITE_BISHOP) bmp = s_black_bishop_black;
-            else if (piece == WHITE_KNIGHT) bmp = s_black_knight_black;
-            else if (piece == WHITE_KING) bmp = s_black_king_black;
-            if (bmp) {
-              draw_bw_bitmap_inverted(ctx, bmp, piece_rect);
-            }
-          } else if (piece < 0) { // black piece on white square
-            graphics_context_set_compositing_mode(ctx, GCompOpAssign);
-            if (piece == BLACK_PAWN) graphics_draw_bitmap_in_rect(ctx, s_black_pawn_white, piece_rect);
-            else if (piece == BLACK_BISHOP) graphics_draw_bitmap_in_rect(ctx, s_black_bishop_white, piece_rect);
-            else if (piece == BLACK_QUEEN) graphics_draw_bitmap_in_rect(ctx, s_black_queen_white, piece_rect);
-            else if (piece == BLACK_KING) graphics_draw_bitmap_in_rect(ctx, s_black_king_white, piece_rect);
-            else if (piece == BLACK_KNIGHT) graphics_draw_bitmap_in_rect(ctx, s_black_knight_white, piece_rect);
-            else if (piece == BLACK_ROOK) graphics_draw_bitmap_in_rect(ctx, s_black_rook_white, piece_rect);
-          }
+        if (piece > 0) {
+          draw_bw_bitmap_inverted(ctx, bmp, piece_rect);
+        } else {
+          graphics_context_set_compositing_mode(ctx, GCompOpAssign);
+          graphics_draw_bitmap_in_rect(ctx, bmp, piece_rect);
         }
       #endif
     }
   }
-  
-  // draw indicator
-  if (display_box==2) {
-    if ((selected_x+selected_y)%2==1) { // black square
-      graphics_context_set_stroke_color(ctx, GColorWhite);
-    } else {
-      graphics_context_set_stroke_color(ctx, GColorBlack);
-    }
-    #if defined(PBL_COLOR)
-      graphics_context_set_stroke_color(ctx, GColorBlack);
-    #endif
-    graphics_draw_rect(ctx, GRect(selected_x*WIDTH/8+BOX_BORDER+LEFT_BORDER,selected_y*WIDTH/8+BOX_BORDER+TOP_BORDER,WIDTH/8-2*BOX_BORDER,WIDTH/8-2*BOX_BORDER));
-    for (m=0;m<8;m++) {
-      for (n=0;n<8;n++) {
-        if (get_piece_at_position(possible_moves,m,n)==1) {
-          #if defined(PBL_COLOR)
-            graphics_context_set_fill_color(ctx, GColorBlack);
-          #else
-            if ((m+n)%2==1) {
-              graphics_context_set_fill_color(ctx,GColorWhite);
-            } else {
-              graphics_context_set_fill_color(ctx,GColorBlack);
-            }
-          #endif
-          graphics_fill_circle(ctx, GPoint(m*WIDTH/8+WIDTH/16+LEFT_BORDER,n*WIDTH/8+WIDTH/16+TOP_BORDER), 3);
-        }
-      }
-    }
-  } else if (display_box==1) {
+
+  // Draw selection indicator & move hints
+  if (display_box == 2) {
     #if defined(PBL_COLOR)
       graphics_context_set_stroke_color(ctx, GColorBlack);
     #else
-      if ((selected_x+selected_y)%2==1) { // black square
-        graphics_context_set_stroke_color(ctx, GColorWhite);
-      } else {
-        graphics_context_set_stroke_color(ctx, GColorBlack);
-      }
+      graphics_context_set_stroke_color(ctx, ((selected_x + selected_y) % 2 == 1) ? GColorWhite : GColorBlack);
     #endif
-    graphics_draw_rect(ctx, GRect(selected_x*WIDTH/8+BOX_BORDER+LEFT_BORDER,selected_y*WIDTH/8+BOX_BORDER+TOP_BORDER,WIDTH/8-2*BOX_BORDER,WIDTH/8-2*BOX_BORDER));
+    GRect sel = board_square_rect(layout, selected_x, selected_y);
+    graphics_draw_rect(ctx, GRect(sel.origin.x + BOX_BORDER, sel.origin.y + BOX_BORDER,
+                                  layout.sq - 2 * BOX_BORDER, layout.sq - 2 * BOX_BORDER));
+    int16_t dot_radius = layout.sq / 5;
+    if (dot_radius < 3) {
+      dot_radius = 3;
+    }
+    for (m = 0; m < 8; m++) {
+      for (n = 0; n < 8; n++) {
+        if (get_piece_at_position(possible_moves, m, n) == 1) {
+          #if defined(PBL_COLOR)
+            graphics_context_set_fill_color(ctx, GColorBlack);
+          #else
+            graphics_context_set_fill_color(ctx, ((m + n) % 2 == 1) ? GColorWhite : GColorBlack);
+          #endif
+          graphics_fill_circle(ctx, GPoint(layout.left + m * layout.sq + layout.sq / 2,
+                                           layout.top + n * layout.sq + layout.sq / 2), dot_radius);
+        }
+      }
+    }
+  } else if (display_box == 1) {
+    #if defined(PBL_COLOR)
+      graphics_context_set_stroke_color(ctx, GColorBlack);
+    #else
+      graphics_context_set_stroke_color(ctx, ((selected_x + selected_y) % 2 == 1) ? GColorWhite : GColorBlack);
+    #endif
+    GRect sel = board_square_rect(layout, selected_x, selected_y);
+    graphics_draw_rect(ctx, GRect(sel.origin.x + BOX_BORDER, sel.origin.y + BOX_BORDER,
+                                  layout.sq - 2 * BOX_BORDER, layout.sq - 2 * BOX_BORDER));
   } else {
     #if defined(PBL_COLOR)
       graphics_context_set_compositing_mode(ctx, GCompOpSet);
     #else
       graphics_context_set_compositing_mode(ctx, GCompOpAssign);
     #endif
-    graphics_draw_bitmap_in_rect(ctx, s_down_arrow, GRect(selected_x*WIDTH/8+2+LEFT_BORDER,TOP_BORDER-ARROW_SIZE,ARROW_SIZE,ARROW_SIZE));
+    int16_t arrow_x = layout.left + selected_x * layout.sq + (layout.sq - ARROW_SIZE) / 2;
+    graphics_draw_bitmap_in_rect(ctx, s_down_arrow, GRect(arrow_x, layout.top - ARROW_SIZE, ARROW_SIZE, ARROW_SIZE));
   }
 
-  // draw win conditions
-  if (team_won == WHITE_TEAM) {
+  // Draw win/stalemate banner centered on the board
+  if (team_won != 0) {
+    const char *msg = (team_won == WHITE_TEAM) ? "WHITE WINS"
+                    : (team_won == BLACK_TEAM) ? "BLACK WINS"
+                    : "STALEMATE";
+    int16_t banner_h = 26;
+    int16_t banner_y = layout.top + (layout.board_size - banner_h) / 2;
+    GRect banner_rect = GRect(layout.left + 4, banner_y, layout.board_size - 8, banner_h);
+    graphics_context_set_fill_color(ctx, GColorWhite);
+    graphics_fill_rect(ctx, banner_rect, 3, GCornersAll);
+    graphics_context_set_stroke_color(ctx, GColorBlack);
+    graphics_draw_round_rect(ctx, banner_rect, 3);
     graphics_context_set_text_color(ctx, GColorBlack);
-    graphics_draw_text(ctx, "WHITE WINS", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, 72, 144, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
-  } else if (team_won == BLACK_TEAM) {
-    graphics_context_set_text_color(ctx, GColorBlack);
-    graphics_draw_text(ctx, "BLACK WINS", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, 72, 144, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
-  } else if (team_won == DRAW_GAME) {
-    graphics_context_set_text_color(ctx, GColorBlack);
-    graphics_draw_text(ctx, "STALEMATE", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, 72, 144, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
+    graphics_draw_text(ctx, msg, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                       GRect(banner_rect.origin.x, banner_rect.origin.y + 1, banner_rect.size.w, banner_h),
+                       GTextOverflowModeFill, GTextAlignmentCenter, NULL);
   }
 }
 
