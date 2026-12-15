@@ -9,6 +9,9 @@
 #if defined(PBL_COLOR)
   #define NUM_MENU_ICONS 8
   #define NUM_MENU_ITEMS 8
+#elif defined(CHESS)
+  #define NUM_MENU_ICONS 7
+  #define NUM_MENU_ITEMS 7
 #else
   #define NUM_MENU_ICONS 6
   #define NUM_MENU_ITEMS 6
@@ -37,8 +40,10 @@ static GBitmap *food_icon;
 static GBitmap *blackjack_icon;
 static GBitmap *two048_icon;
 static GBitmap *solitaire_icon;
-#if defined(PBL_COLOR)
+#ifdef CHESS
   static GBitmap *chess_icon;
+#endif
+#ifdef DECRYPT
   static GBitmap *decrypt_icon;
 #endif
 
@@ -106,10 +111,12 @@ static void menu_draw_row_callback(GContext *ctx, const Layer *cell_layer, MenuI
     case SOLITAIRE:
       draw_menu(ctx, cell_layer, "Solitaire", solitaire_icon);
       break;
-    #if defined(PBL_COLOR)
+    #ifdef CHESS
     case CHESS:
       draw_menu(ctx, cell_layer, "Chess", chess_icon);
       break;
+    #endif
+    #ifdef DECRYPT
     case DECRYPT:
       draw_menu(ctx, cell_layer, "Decrypt", decrypt_icon);
       break;
@@ -124,8 +131,10 @@ static void load_bitmaps() {
   blackjack_icon = gbitmap_create_with_resource(RESOURCE_ID_BLACKJACK_ICON);
   two048_icon = gbitmap_create_with_resource(RESOURCE_ID_TWO048_ICON);
   solitaire_icon = gbitmap_create_with_resource(RESOURCE_ID_SOLITAIRE_ICON);
-  #if defined(PBL_COLOR)
+  #ifdef CHESS
     chess_icon = gbitmap_create_with_resource(RESOURCE_ID_CHESS_ICON);
+  #endif
+  #ifdef DECRYPT
     decrypt_icon = gbitmap_create_with_resource(RESOURCE_ID_DECRYPT_ICON);
   #endif
 }
@@ -137,8 +146,10 @@ static void destroy_bitmaps() {
   gbitmap_destroy(blackjack_icon);
   gbitmap_destroy(two048_icon);
   gbitmap_destroy(solitaire_icon);
-  #if defined(PBL_COLOR)
+  #ifdef CHESS
     gbitmap_destroy(chess_icon);
+  #endif
+  #ifdef DECRYPT
     gbitmap_destroy(decrypt_icon);
   #endif
 }

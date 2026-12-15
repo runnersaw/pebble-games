@@ -1,4 +1,4 @@
-#if defined(PBL_COLOR)
+#if !defined(PBL_PLATFORM_APLITE)
 #include <pebble.h>
 #include "pebble-games.h"
 #include "chess.h"
@@ -812,6 +812,44 @@ static void change_turn() {
   }
 }
 
+#if !defined(PBL_COLOR)
+static void draw_bw_bitmap_inverted(GContext *ctx, GBitmap *bmp, GRect rect) {
+  GBitmapFormat fmt = gbitmap_get_format(bmp);
+  if (fmt == GBitmapFormat1Bit) {
+    graphics_context_set_compositing_mode(ctx, GCompOpAssignInverted);
+    graphics_draw_bitmap_in_rect(ctx, bmp, rect);
+    return;
+  }
+  int num_colors = 0;
+  if (fmt == GBitmapFormat1BitPalette) {
+    num_colors = 2;
+  } else if (fmt == GBitmapFormat2BitPalette) {
+    num_colors = 4;
+  } else if (fmt == GBitmapFormat4BitPalette) {
+    num_colors = 16;
+  }
+  GColor *palette = gbitmap_get_palette(bmp);
+  if (palette && num_colors > 0) {
+    for (int i = 0; i < num_colors; i++) {
+      if (gcolor_equal(palette[i], GColorBlack)) {
+        palette[i] = GColorWhite;
+      } else if (gcolor_equal(palette[i], GColorWhite)) {
+        palette[i] = GColorBlack;
+      }
+    }
+    graphics_context_set_compositing_mode(ctx, GCompOpAssign);
+    graphics_draw_bitmap_in_rect(ctx, bmp, rect);
+    for (int i = 0; i < num_colors; i++) {
+      if (gcolor_equal(palette[i], GColorBlack)) {
+        palette[i] = GColorWhite;
+      } else if (gcolor_equal(palette[i], GColorWhite)) {
+        palette[i] = GColorBlack;
+      }
+    }
+  }
+}
+#endif
+
 static void draw_chess(Layer *layer, GContext *ctx) {
   short m,n;
   #if defined(PBL_COLOR)
@@ -877,69 +915,49 @@ static void draw_chess(Layer *layer, GContext *ctx) {
           graphics_draw_bitmap_in_rect(ctx, s_black_rook, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
         }
       #else
+        GRect piece_rect = GRect(n*WIDTH/8+LEFT_BORDER+1, m*WIDTH/8+TOP_BORDER+1, 15, 15);
+        short piece = get_piece_at_position(board_state, n, m);
         if ((m+n)%2==1) { // black square
-          if (get_piece_at_position(board_state,n,m)>0) { // is white
-            graphics_context_set_compositing_mode(ctx, GCompOpAssignInverted);
-            if (get_piece_at_position(board_state,n,m) == WHITE_PAWN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_pawn_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_ROOK) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_rook_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_QUEEN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_queen_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_BISHOP) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_bishop_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_KNIGHT) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_knight_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_KING) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_king_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
+          if (piece > 0) { // white piece on black square
+            GBitmap *bmp = NULL;
+            if (piece == WHITE_PAWN) bmp = s_black_pawn_white;
+            else if (piece == WHITE_ROOK) bmp = s_black_rook_white;
+            else if (piece == WHITE_QUEEN) bmp = s_black_queen_white;
+            else if (piece == WHITE_BISHOP) bmp = s_black_bishop_white;
+            else if (piece == WHITE_KNIGHT) bmp = s_black_knight_white;
+            else if (piece == WHITE_KING) bmp = s_black_king_white;
+            if (bmp) {
+              draw_bw_bitmap_inverted(ctx, bmp, piece_rect);
             }
-          } else { //black
+          } else if (piece < 0) { // black piece on black square
             graphics_context_set_compositing_mode(ctx, GCompOpAssign);
-            if (get_piece_at_position(board_state,n,m) == BLACK_PAWN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_pawn_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_BISHOP) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_bishop_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_QUEEN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_queen_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_KING) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_king_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_KNIGHT) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_knight_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_ROOK) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_rook_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            }
+            if (piece == BLACK_PAWN) graphics_draw_bitmap_in_rect(ctx, s_black_pawn_black, piece_rect);
+            else if (piece == BLACK_BISHOP) graphics_draw_bitmap_in_rect(ctx, s_black_bishop_black, piece_rect);
+            else if (piece == BLACK_QUEEN) graphics_draw_bitmap_in_rect(ctx, s_black_queen_black, piece_rect);
+            else if (piece == BLACK_KING) graphics_draw_bitmap_in_rect(ctx, s_black_king_black, piece_rect);
+            else if (piece == BLACK_KNIGHT) graphics_draw_bitmap_in_rect(ctx, s_black_knight_black, piece_rect);
+            else if (piece == BLACK_ROOK) graphics_draw_bitmap_in_rect(ctx, s_black_rook_black, piece_rect);
           }
         } else { // white square
-          if (get_piece_at_position(board_state,n,m)>0) {
-            graphics_context_set_compositing_mode(ctx, GCompOpAssignInverted);
-            if (get_piece_at_position(board_state,n,m) == WHITE_PAWN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_pawn_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_ROOK) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_rook_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_QUEEN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_queen_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_BISHOP) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_bishop_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_KNIGHT) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_knight_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == WHITE_KING) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_king_black, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
+          if (piece > 0) { // white piece on white square
+            GBitmap *bmp = NULL;
+            if (piece == WHITE_PAWN) bmp = s_black_pawn_black;
+            else if (piece == WHITE_ROOK) bmp = s_black_rook_black;
+            else if (piece == WHITE_QUEEN) bmp = s_black_queen_black;
+            else if (piece == WHITE_BISHOP) bmp = s_black_bishop_black;
+            else if (piece == WHITE_KNIGHT) bmp = s_black_knight_black;
+            else if (piece == WHITE_KING) bmp = s_black_king_black;
+            if (bmp) {
+              draw_bw_bitmap_inverted(ctx, bmp, piece_rect);
             }
-          } else { 
+          } else if (piece < 0) { // black piece on white square
             graphics_context_set_compositing_mode(ctx, GCompOpAssign);
-            if (get_piece_at_position(board_state,n,m) == BLACK_PAWN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_pawn_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_BISHOP) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_bishop_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_QUEEN) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_queen_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_KING) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_king_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_KNIGHT) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_knight_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            } else if (get_piece_at_position(board_state,n,m) == BLACK_ROOK) {
-              graphics_draw_bitmap_in_rect(ctx, s_black_rook_white, GRect(n*WIDTH/8+LEFT_BORDER+1,m*WIDTH/8+TOP_BORDER+1,15,15));
-            }
+            if (piece == BLACK_PAWN) graphics_draw_bitmap_in_rect(ctx, s_black_pawn_white, piece_rect);
+            else if (piece == BLACK_BISHOP) graphics_draw_bitmap_in_rect(ctx, s_black_bishop_white, piece_rect);
+            else if (piece == BLACK_QUEEN) graphics_draw_bitmap_in_rect(ctx, s_black_queen_white, piece_rect);
+            else if (piece == BLACK_KING) graphics_draw_bitmap_in_rect(ctx, s_black_king_white, piece_rect);
+            else if (piece == BLACK_KNIGHT) graphics_draw_bitmap_in_rect(ctx, s_black_knight_white, piece_rect);
+            else if (piece == BLACK_ROOK) graphics_draw_bitmap_in_rect(ctx, s_black_rook_white, piece_rect);
           }
         }
       #endif

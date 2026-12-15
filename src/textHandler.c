@@ -23,9 +23,11 @@ static ResHandle get_resource_handle(short game) {
       return resource_get_handle(RESOURCE_ID_SOLITAIRE_INSTRUCTIONS);
     case ABOUT:
       return resource_get_handle(RESOURCE_ID_PEBB_GAMES_ABOUT);
-    #if defined(PBL_COLOR)
+    #ifdef CHESS
     case CHESS:
       return resource_get_handle(RESOURCE_ID_CHESS_INSTRUCTIONS);
+    #endif
+    #ifdef DECRYPT
     case DECRYPT:
       return resource_get_handle(RESOURCE_ID_DECRYPT_INSTRUCTIONS);
     #endif
