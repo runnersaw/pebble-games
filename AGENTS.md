@@ -16,7 +16,7 @@ The app targets all 7 Pebble watch models (`targetPlatforms` in `package.json`):
 - `chalk` (Pebble Time Round — 180x180 round, 64-color)
 - `diorite` (Pebble 2 — 144x168 rect, B&W)
 - `emery` (Pebble Time 2 — 200x228 rect, 64-color)
-- `flint` (Pebble 2 Duo — 144x168 rect, 64-color)
+- `flint` (Pebble 2 Duo — 144x168 rect, B&W)
 - `gabbro` (Pebble Round 2 — 260x260 round, 64-color)
 
 Alloy (embedded JavaScript) projects run on `emery` and `gabbro` only. Because this app targets all platforms, it is written in C.

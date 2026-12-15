@@ -1,5 +1,6 @@
 build/
-!build/games.pbw
+.lock-waf_*
+.venv/
 
 *~
 /pebble-screenshot*
