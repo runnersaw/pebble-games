@@ -17,6 +17,7 @@
   
 #define BLACK_TEAM -1
 #define WHITE_TEAM 1
+#define DRAW_GAME 2
   
 // black pieces, less than 0
 #define BLACK_KING -1
@@ -170,13 +171,8 @@ static void print_state(short state[8][8]) {
 }
 
 static void init_board_state() {
-  short k,l;
-  for (k=0;k<8;k++) {
-    for (l=0;l<8;l++) {
-      ResHandle rh = resource_get_handle(RESOURCE_ID_START_CHESS);
-      resource_load_byte_range(rh, (8*k+l)*sizeof(short), (uint8_t*)&board_state[k][l], sizeof(short));
-    }
-  }
+  ResHandle rh = resource_get_handle(RESOURCE_ID_START_CHESS);
+  resource_load(rh, (uint8_t *)board_state, sizeof(board_state));
 }
 
 static void reset_state(short state[8][8]) {
@@ -210,113 +206,49 @@ static short is_valid(short x, short y) {
 }  
 
 static void generate_pawn_threaten(short state[8][8], short x, short y, short team) {
-  if (team*get_piece_at_position(state, x+1, y-team)<0) {
-    if (is_valid(x+1, y-team)==1) {
-      test_possible_moves[y-team][x+1] = 1;
-    }
+  if (is_valid(x+1, y-team)==1 && team*get_piece_at_position(state, x+1, y-team)<0) {
+    test_possible_moves[y-team][x+1] = 1;
   }
-  if (team*get_piece_at_position(state, x-1, y-team)<0) {
-    if (is_valid(x-1, y-team)==1) {
-      test_possible_moves[y-team][x-1] = 1;
-    }
+  if (is_valid(x-1, y-team)==1 && team*get_piece_at_position(state, x-1, y-team)<0) {
+    test_possible_moves[y-team][x-1] = 1;
   }
-  if (get_piece_at_position(state, x, y-team)==0) { // none
-    if (is_valid(x, y+1)==1) {
-      test_possible_moves[y-team][x] = 1;
-      if (y==1+5*(team+1)/2) {
-        if (get_piece_at_position(state, x, y-2*team)==0) {
-          if (is_valid(x, y-2*team)==1) {
-            test_possible_moves[y-2*team][x] = 1;
-          }
-        }
+  if (is_valid(x, y-team)==1 && get_piece_at_position(state, x, y-team)==0) { // none
+    test_possible_moves[y-team][x] = 1;
+    if (y==1+5*(team+1)/2) {
+      if (is_valid(x, y-2*team)==1 && get_piece_at_position(state, x, y-2*team)==0) {
+        test_possible_moves[y-2*team][x] = 1;
       }
     }
   }
 }
 
 static void generate_knight_threaten(short state[8][8], short x, short y, short team) {
-  if (-team*get_piece_at_position(state, x+2, y+1)>-1) { // none or opponent
-    if (is_valid(x+2, y+1)==1) {
-      test_possible_moves[y+1][x+2] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x-2, y+1)>-1) { // none or opponent
-    if (is_valid(x-2, y+1)==1) {
-      test_possible_moves[y+1][x-2] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x+1, y+2)>-1) { // none or opponent
-    if (is_valid(x+1, y+2)==1) {
-      test_possible_moves[y+2][x+1] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x-1, y+2)>-1) { // none or opponent
-    if (is_valid(x-1, y+2)==1) {
-      test_possible_moves[y+2][x-1] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x+2, y-1)>-1) { // none or opponent
-    if (is_valid(x+2, y-1)==1) {
-      test_possible_moves[y-1][x+2] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x-2, y-1)>-1) { // none or opponent
-    if (is_valid(x-2, y-1)==1) {
-      test_possible_moves[y-1][x-2] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x+1, y-2)>-1) { // none or opponent
-    if (is_valid(x+1, y-2)==1) {
-      test_possible_moves[y-2][x+1] = 1;
-    }
-  }
-  if (-team*get_piece_at_position(state, x-1, y-2)>-1) { // none or opponent
-    if (is_valid(x-1, y-2)==1) {
-      test_possible_moves[y-2][x-1] = 1;
+  static const short offsets[8][2] = {
+    {2, 1}, {-2, 1}, {1, 2}, {-1, 2},
+    {2, -1}, {-2, -1}, {1, -2}, {-1, -2}
+  };
+  for (short i = 0; i < 8; i++) {
+    short nx = x + offsets[i][0];
+    short ny = y + offsets[i][1];
+    if (is_valid(nx, ny)==1 && -team*get_piece_at_position(state, nx, ny)>-1) {
+      test_possible_moves[ny][nx] = 1;
     }
   }
 }
 
 static void generate_bishop_threaten(short state[8][8], short k, short l, short team) {
-  short x_pos = k+1;
-  short y_pos = l+1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos<8 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos+1;
-    y_pos = y_pos+1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos<8 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k-1;
-  y_pos = l+1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos>-1 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos-1;
-    y_pos = y_pos+1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos>-1 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k-1;
-  y_pos = l-1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos>-1 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos-1;
-    y_pos = y_pos-1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos>-1 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k+1;
-  y_pos = l-1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos<8 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos+1;
-    y_pos = y_pos-1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos<8 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
+  static const short dirs[4][2] = { {1, 1}, {-1, 1}, {-1, -1}, {1, -1} };
+  for (short d = 0; d < 4; d++) {
+    short x_pos = k + dirs[d][0];
+    short y_pos = l + dirs[d][1];
+    while (is_valid(x_pos, y_pos)==1 && get_piece_at_position(state, x_pos, y_pos)==0) {
+      test_possible_moves[y_pos][x_pos] = 1;
+      x_pos += dirs[d][0];
+      y_pos += dirs[d][1];
+    }
+    if (is_valid(x_pos, y_pos)==1 && -team*get_piece_at_position(state, x_pos, y_pos)>0) {
+      test_possible_moves[y_pos][x_pos] = 1;
+    }
   }
 }
 
@@ -364,41 +296,18 @@ static void generate_king_threaten(short state[8][8], short k, short l, short te
 }
 
 static void generate_rook_threaten(short state[8][8], short k, short l, short team) {
-  short x_pos = k;
-  short y_pos = l+1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    y_pos = y_pos+1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && y_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k;
-  y_pos = l-1;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    y_pos = y_pos-1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && y_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k+1;
-  y_pos = l;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos+1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos<8) {
-    test_possible_moves[y_pos][x_pos] = 1;
-  }
-  x_pos = k-1;
-  y_pos = l;
-  while (get_piece_at_position(state, x_pos, y_pos)==0 && x_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
-    x_pos = x_pos-1;
-  }
-  if (-team*get_piece_at_position(state, x_pos, y_pos)>0 && x_pos>-1) {
-    test_possible_moves[y_pos][x_pos] = 1;
+  static const short dirs[4][2] = { {0, 1}, {0, -1}, {1, 0}, {-1, 0} };
+  for (short d = 0; d < 4; d++) {
+    short x_pos = k + dirs[d][0];
+    short y_pos = l + dirs[d][1];
+    while (is_valid(x_pos, y_pos)==1 && get_piece_at_position(state, x_pos, y_pos)==0) {
+      test_possible_moves[y_pos][x_pos] = 1;
+      x_pos += dirs[d][0];
+      y_pos += dirs[d][1];
+    }
+    if (is_valid(x_pos, y_pos)==1 && -team*get_piece_at_position(state, x_pos, y_pos)>0) {
+      test_possible_moves[y_pos][x_pos] = 1;
+    }
   }
 }
 
@@ -551,8 +460,20 @@ static void generate_move(short state[8][8], short x, short y) {
   }
 }
 
+static short is_in_check(short state[8][8], short team) {
+  short searched_piece = (team == WHITE_TEAM) ? WHITE_KING : BLACK_KING;
+  generate_moves_threatening(state, -team);
+  for (short k = 0; k < 8; k++) {
+    for (short l = 0; l < 8; l++) {
+      if (get_piece_at_position(state, k, l) == searched_piece) {
+        return (test_possible_moves[l][k] == 1) ? 1 : 0;
+      }
+    }
+  }
+  return 0;
+}
+
 static void generate_moves(short state[8][8], short team) {
-  short temp_possible_moves[8][8];
   reset_state(possible_moves);
   reset_state(possible_pieces_to_move);
   short x,y;
@@ -568,7 +489,6 @@ static void generate_moves(short state[8][8], short team) {
 
 static short is_move_possible(short state[8][8], short team) {
   generate_moves(state, team);
-  short canMove = 0;
   short i, j;
   for (i=0;i<8;i++) {
     for (j=0;j<8;j++) {
@@ -581,7 +501,7 @@ static short is_move_possible(short state[8][8], short team) {
 }
 
 static void move(short state[8][8], short start_x, short start_y, short end_x, short end_y) {
-  if(get_piece_at_position(board_state, start_x, start_y)==WHITE_KING) {
+  if(get_piece_at_position(state, start_x, start_y)==WHITE_KING) {
     if (start_x==4&&start_y==7&&end_x==6&&end_y==7) {
       move(state, 7,7,5,7);
     }
@@ -620,9 +540,9 @@ queen = 8.8*/
 
 short find_pawn_value(short state[8][8], short x,short y,short team) {
   short score=0;
-  if (get_piece_at_position(state, x, y-team)!=0) {
+  if (is_valid(x, y-team)==1 && get_piece_at_position(state, x, y-team)!=0) {
     score +=6*team;
-  } else if (get_piece_at_position(state, x, y-2*team)!=0) {
+  } else if (is_valid(x, y-2*team)==1 && get_piece_at_position(state, x, y-2*team)!=0) {
     score +=6*team;
   } else {
     score +=10*team;
@@ -736,12 +656,16 @@ static short find_next_y_piece() {
 
 short find_move(short state[8][8], short team, short depth) {
   short m,n,j,k,score,temp_score;
+  bool has_move = false;
   short best_move[4] = {0,0,0,0};
   short temp_state[8][8];
   short copy_possible_moves[8][8];
   short copy_possible_pieces[8][8];
   
-  if (move_count==1) {
+  if (move_count==1 && depth==current_search_depth &&
+      get_piece_at_position(board_state, 3, 1)==BLACK_PAWN &&
+      get_piece_at_position(board_state, 3, 2)==0 &&
+      test_move(board_state, 3, 1, 3, 2, BLACK_TEAM)==1) {
     move(board_state,3,1,3,2);
     turn=-turn;
     move_count++;
@@ -763,7 +687,7 @@ short find_move(short state[8][8], short team, short depth) {
     //get best score, return that
     // init vars
     generate_moves(state, team);
-    score = 1234; // represents uninitialized
+    score = (team == BLACK_TEAM) ? INT16_MAX : INT16_MIN;
     // make all moves and then call it again here, 
     copy_state(copy_possible_pieces, possible_pieces_to_move);
     for (m=0;m<8;m++) {
@@ -781,7 +705,8 @@ short find_move(short state[8][8], short team, short depth) {
                 copy_state(temp_state, state);
                 move(temp_state,m,n,j,k);
                 temp_score = find_move(temp_state, -team, depth-1);
-                if (score==1234) { // uninitialized
+                if (!has_move) {
+                  has_move = true;
                   score = temp_score;
                   best_move[0]=m;
                   best_move[1]=n;
@@ -812,7 +737,15 @@ short find_move(short state[8][8], short team, short depth) {
           }
         }
       }
-    } 
+    }
+    if (!has_move) {
+      if (is_in_check(state, team)) {
+        score = (team == BLACK_TEAM) ? (20000 + depth) : (-20000 - depth);
+      } else {
+        score = 0; // stalemate
+      }
+      return score;
+    }
     if (depth==current_search_depth) {
       move(board_state,best_move[0],best_move[1],best_move[2],best_move[3]);
       turn=-turn;
@@ -839,6 +772,11 @@ static void black_win() {
   layer_mark_dirty(s_chess_layer);
 }
 
+static void stalemate_draw() {
+  team_won = DRAW_GAME;
+  layer_mark_dirty(s_chess_layer);
+}
+
 static void change_turn() {
   // this is called only after white moves, i think
   turn=-turn;
@@ -846,7 +784,11 @@ static void change_turn() {
 
   if (turn==BLACK_TEAM) {
     if (!is_move_possible(board_state, turn)) {
-      white_win();
+      if (is_in_check(board_state, turn)) {
+        white_win();
+      } else {
+        stalemate_draw();
+      }
       return;
     }
     current_search_depth = search_depth;
@@ -1058,6 +1000,9 @@ static void draw_chess(Layer *layer, GContext *ctx) {
   } else if (team_won == BLACK_TEAM) {
     graphics_context_set_text_color(ctx, GColorBlack);
     graphics_draw_text(ctx, "BLACK WINS", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, 72, 144, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
+  } else if (team_won == DRAW_GAME) {
+    graphics_context_set_text_color(ctx, GColorBlack);
+    graphics_draw_text(ctx, "STALEMATE", fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD), GRect(0, 72, 144, 30), GTextOverflowModeFill, GTextAlignmentCenter, NULL);
   }
 }
 
@@ -1198,8 +1143,12 @@ static void select_handler(ClickRecognizerRef recognizer, void *context) {
     
     move(board_state, selected_piece_x, selected_piece_y, selected_x, selected_y);
     change_turn();
-    if (!is_move_possible(board_state, turn) && turn == WHITE_TEAM) {
-      black_win();
+    if (team_won == 0 && !is_move_possible(board_state, turn) && turn == WHITE_TEAM) {
+      if (is_in_check(board_state, WHITE_TEAM)) {
+        black_win();
+      } else {
+        stalemate_draw();
+      }
     }
     generate_moves(board_state, turn);
     find_next_x_piece();
