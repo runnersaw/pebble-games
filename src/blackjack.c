@@ -140,15 +140,28 @@ static void reset_cards() {
   dealer_value = get_value(dealer, dealer_size);
 }
 
-static void add_card(short *cards, short person) {
+static void cancel_timer(void) {
+  if (timer) {
+    app_timer_cancel(timer);
+    timer = NULL;
+  }
+}
+
+static void add_card(short *cards, short is_person) {
   short length;
-  if (person==1) {
-    if (person_done == 1) {
+  if (deck_size <= 0) {
+    return;
+  }
+  if (is_person==1) {
+    if (person_done == 1 || person_size >= 11) {
       return;
     }
     length = person_size;
     person_size++;
   } else {
+    if (dealer_size >= 11) {
+      return;
+    }
     length = dealer_size;
     dealer_size++;
   }
@@ -156,7 +169,8 @@ static void add_card(short *cards, short person) {
   *(cards+length) = *(deck+deck_size);
 }
 
-static void reset_game() {
+static void reset_game(void *data) {
+  timer = NULL;
   reset_all();
   free_cards();
   reset_cards();
@@ -164,27 +178,23 @@ static void reset_game() {
   layer_mark_dirty(s_blackjack_layer);  
 }
 
-static void pick_winner_and_restart() {
-  short winner;
+static void pick_winner_and_restart(void) {
   if (person_value>21) {
-    winner = 0; // dealer
+    dealer_score++;
   } else if (dealer_value>21) {
-    winner = 1; // person
-  } else if (person_value>dealer_value) {
-    winner = 1;
-  } else {
-    winner = 0;
-  }
-  if (winner == 1) {
     person_score++;
-  } else {
+  } else if (person_value>dealer_value) {
+    person_score++;
+  } else if (dealer_value>person_value) {
     dealer_score++;
   }
+  // Tie (push): neither score increments
   timer = app_timer_register(ANIMATION_TIME, reset_game, NULL);
 }
 
-static void dealer_decide() {
-  if (dealer_value<17) {
+static void dealer_decide(void *data) {
+  timer = NULL;
+  if (dealer_value<17 && dealer_size < 11) {
     add_card(dealer, 0);
     dealer_value = get_value(dealer, dealer_size);
     layer_mark_dirty(s_blackjack_layer);
@@ -194,13 +204,14 @@ static void dealer_decide() {
   }
 }
 
-static void done() {
+static void done(void) {
   dealer_show = 1;
   layer_mark_dirty(s_blackjack_layer);
+  cancel_timer();
   timer = app_timer_register(ANIMATION_TIME, dealer_decide, NULL);
 }
 
-static void up_handler() {
+static void up_handler(ClickRecognizerRef recognizer, void *context) {
   if (person_done == 1) {
     return;
   }
@@ -213,13 +224,16 @@ static void up_handler() {
   layer_mark_dirty(s_blackjack_layer);
 }
 
-static void down_handler() {
+static void down_handler(ClickRecognizerRef recognizer, void *context) {
+  if (person_done == 1) {
+    return;
+  }
   person_done = 1;
   done();
 }
 
-static void select_handler() {
-  app_timer_cancel(timer);
+static void select_handler(ClickRecognizerRef recognizer, void *context) {
+  cancel_timer();
   reset_all();
   free_cards();
   reset_cards();
@@ -227,17 +241,17 @@ static void select_handler() {
   layer_mark_dirty(s_blackjack_layer);
 }
 
-static void back_handler() {
+static void back_handler(ClickRecognizerRef recognizer, void *context) {
   window_stack_pop(true);
 }
 
-static void reset_score() {
-  select_handler();
+static void reset_score(ClickRecognizerRef recognizer, void *context) {
+  select_handler(recognizer, context);
   person_score = 0;
   dealer_score = 0;
 }
 
-void blackjack_config_provider(Window *window) {
+static void blackjack_config_provider(void *context) {
   // set click listeners
   window_single_click_subscribe(BUTTON_ID_UP, up_handler);
   window_single_click_subscribe(BUTTON_ID_SELECT, select_handler);
@@ -381,6 +395,9 @@ static void blackjack_window_load(Window *window) {
   load_bitmaps();
   
   srand((unsigned) time(NULL));
+  timer = NULL;
+  reset_all();
+  person_done = 0;
   reset_cards();
   
   if (persist_exists(BLACKJACK_PERSON_SCORE_KEY)) {
@@ -407,16 +424,19 @@ static void blackjack_window_load(Window *window) {
   layer_set_update_proc(s_blackjack_layer, draw_blackjack);
   layer_add_child(window_get_root_layer(window), s_blackjack_layer);
   
-  window_set_click_config_provider(window, (ClickConfigProvider) blackjack_config_provider);
+  window_set_click_config_provider(window, blackjack_config_provider);
   window_set_background_color(window, GColorWhite);
 }
 
 static void blackjack_window_unload(Window *window) {
   persist_write_int(BLACKJACK_PERSON_SCORE_KEY, person_score);
   persist_write_int(BLACKJACK_DEALER_SCORE_KEY, dealer_score);
-  app_timer_cancel(timer);
+  cancel_timer();
   destroy_bitmaps();
   free_cards();
+  person = NULL;
+  dealer = NULL;
+  deck = NULL;
   layer_destroy(s_blackjack_layer);
   action_bar_layer_destroy(s_blackjack_actionbar);
   window_destroy(s_blackjack_window);
