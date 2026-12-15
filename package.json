@@ -9,10 +9,17 @@
   "dependencies": {},
   "pebble": {
     "sdkVersion": "3",
-    "enableMultiJS": false,
-    "capabilities": [
-      ""
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
     ],
+    "capabilities": [],
     "projectType": "native",
     "displayName": "Games for Pebble",
     "uuid": "446eba0a-3006-40a9-a035-7000d5b99834",
